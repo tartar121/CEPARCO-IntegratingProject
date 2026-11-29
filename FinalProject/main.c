@@ -26,6 +26,7 @@ double random_float(void); //uniform (0,1) from xorshift32
 void rng_seed(unsigned int seed); //seeds our own PRNG (pseudo-random number generator)
 void random_pair(double* num1, double* num2); //box-muller transform generates the gaussian pair
 void generate_data(KMeansData* data); //guassian blob coords
+int boundary_tests(const KMeansData* base_data); //boundary tests: 7, 1003, 1005
 
 typedef struct {
     double mean;
@@ -247,6 +248,7 @@ int main(void) {
     printf("--------------------------------------\n");
     printf("3. Data Generation and Centroids\n");
 
+    rng_seed(data.SEED);
     generate_data(&data);
     float* centroid_X = (float*)malloc(data.K * sizeof(float));
     float* centroid_Y = (float*)malloc(data.K * sizeof(float));
@@ -354,24 +356,32 @@ int main(void) {
     // YMM vs C check (assign_ymm / ymm_vs_c_check live in kmeans.c)
     ymm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
 
+    // Auto Vectorized C vs C check (assign_autovec / autovec_vs_c_check in kmeans.c)
+    autovec_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+
+    // run boundary size tests
+    if (!boundary_tests(&data)) {
+        return 1;
+    }
+
     //timing: C vs XMM vs YMM, same data and same starting centroids
     {
         KMeansData td = data;
         td.FIXED_ITERS = 100;   //timing mode: exactly this many iterations
         td.TOL = 0.0f;
 
-        const char* names[3] = { "C", "XMM", "YMM" };
-        double ideal[3] = { 1.0, 4.0, 8.0 };
-        AssignFn fns[3] = { assign_c, assign_xmm, assign_ymm };
-        TimingStats whole[3], only[3];
+        const char* names[4] = { "C", "XMM", "YMM", "AUTOVEC"};
+        double ideal[4] = { 1.0, 4.0, 8.0, 8.0};
+        AssignFn fns[4] = { assign_c, assign_xmm, assign_ymm, assign_autovec};
+        TimingStats whole[4], only[4];
 
         int calls = (1 << 22) / td.N;   //keeps the work per timed run about the same
         if (calls < 1) calls = 1;
 
         printf("--------------------------------------------------------------\n");
-        printf("7. Timing: C vs XMM vs YMM (N = %d, K = %d, 30 runs)\n", td.N, td.K);
+        printf("7. Timing: C vs XMM vs YMM vs Auto Vectorized C (N = %d, K = %d, 30 runs)\n", td.N, td.K);
 
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < 4; v++) {
             if (!benchmark_kmeans(&td, fns[v], centroid_X, centroid_Y, labels, min_d2,
                 &sums, 30, &whole[v]) ||
                 !benchmark_assign(&td, fns[v], centroid_X, centroid_Y, labels, min_d2,
@@ -384,7 +394,7 @@ int main(void) {
         printf("\nWhole run (assignment + update), %d iterations\n", td.FIXED_ITERS);
         printf("%-8s %10s %10s %10s %10s %9s\n",
             "Version", "Mean ms", "Median ms", "StdDev ms", "Min ms", "Speedup");
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < 4; v++) {
             printf("%-8s %10.3f %10.3f %10.3f %10.3f %8.2fx\n", names[v],
                 whole[v].mean, whole[v].median, whole[v].stddev, whole[v].min,
                 whole[0].mean / whole[v].mean);
@@ -393,7 +403,7 @@ int main(void) {
         printf("\nAssignment step only (one call)\n");
         printf("%-8s %10s %10s %9s %11s\n",
             "Version", "Mean ms", "Min ms", "Speedup", "Efficiency");
-        for (int v = 0; v < 3; v++) {
+        for (int v = 0; v < 4; v++) {
             double speedup = only[0].mean / only[v].mean;
             printf("%-8s %10.4f %10.4f %8.2fx %10.0f%%\n", names[v],
                 only[v].mean, only[v].min, speedup, 100.0 * speedup / ideal[v]);
@@ -818,4 +828,122 @@ DWORD_PTR pin_core(DWORD core) {
 
     DWORD_PTR mask = ((DWORD_PTR)1 << core);
     return SetThreadAffinityMask(GetCurrentThread(), mask);
+}
+
+
+int boundary_tests(const KMeansData* base_data) {
+
+    int boundarySizes[] = { 7, 1003, 1005 };
+    int boundaryCount = sizeof(boundarySizes) / sizeof(boundarySizes[0]);
+
+    printf("==================================================\n");
+    printf("BOUNDARY SIZE TESTS\n");
+    printf("==================================================\n");
+
+    for (int b = 0; b < boundaryCount; b++) {
+
+        //initialize data for each boundary size
+        KMeansData data = *base_data;
+        data.N = boundarySizes[b];
+        data.X = NULL;
+        data.Y = NULL;
+        data.FIXED_ITERS = 0;
+
+        int* labels = NULL;
+        float* min_d2 = NULL;
+        float* centroid_X = NULL;
+        float* centroid_Y = NULL;
+
+        ClusterSums sums = { 0 };
+        KMeansResult result = { 0 };
+
+        int sums_initialized = 0;
+        int test_ok = 1;
+
+        printf("\n--------------------------------------\n");
+        printf("Boundary Test: N = %d, K = %d\n", data.N, data.K);
+        printf("--------------------------------------\n");
+
+        //allocate memory
+        if (!allocate_arrays(&data)) {
+            test_ok = 0;
+            goto free_memory;
+        }
+
+        // generate data
+        rng_seed(data.SEED);
+        generate_data(&data);
+
+        //centroids
+        centroid_X = (float*)malloc(data.K * sizeof(float));
+        centroid_Y = (float*)malloc(data.K * sizeof(float));
+
+        //labels and distances
+        labels = (int*)_aligned_malloc(data.N * sizeof(int), 32);
+        min_d2 = (float*)_aligned_malloc(data.N * sizeof(float), 32);
+
+        if (centroid_X == NULL || centroid_Y == NULL ||
+            labels == NULL || min_d2 == NULL) {
+            printf("Boundary test allocation failed.\n");
+            test_ok = 0;
+            goto free_memory;
+        }
+
+        if (!cluster_sums_init(data.K, &sums)) {
+            printf("Cluster sums allocation failed.\n");
+            test_ok = 0;
+            goto free_memory;
+        }
+
+        sums_initialized = 1;
+
+        //initialize centroids using the first K points
+        initialize_centroids(&data, centroid_X, centroid_Y);
+
+        //run C baseline
+        if (!kmeans(&data, assign_c, centroid_X, centroid_Y,
+            labels, min_d2, &sums, &result, data.EMPTY_POLICY)) {
+            printf("C K-means failed.\n");
+            test_ok = 0;
+            goto free_memory;
+        }
+
+        if (!compute_inertia(&data, assign_c, centroid_X, centroid_Y,
+            labels, min_d2, &result.inertia)) {
+            printf("C inertia calculation failed.\n");
+            test_ok = 0;
+            goto free_memory;
+        }
+
+        printf("C baseline completed.\n");
+
+        //call the 3 implementations
+        xmm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+        ymm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+        autovec_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+
+    free_memory:
+        if (sums_initialized) {
+            cluster_sums_free(&sums);
+        }
+
+        _aligned_free(labels);
+        _aligned_free(min_d2);
+
+        free(centroid_X);
+        free(centroid_Y);
+
+        free_arrays(&data);
+
+        if (!test_ok) {
+            printf("Boundary test failed for N = %d.\n", boundarySizes[b]);
+            return 0;
+        }
+    }
+
+    printf("==================================================\n\n");
+    printf("\nBoundary Size Tests: PASS\n");
+    printf("==================================================\n\n");
+
+    return 1;
 }

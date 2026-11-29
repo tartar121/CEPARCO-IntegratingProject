@@ -84,5 +84,10 @@ int ymm_vs_c_check(const KMeansData* data, const int* c_labels,
     const KMeansResult* c_result, ClusterSums* sums);
 
 
+int autovec_vs_c_check(const KMeansData* data, const int* c_labels,
+    const float* c_centroid_X, const float* c_centroid_Y,
+    const KMeansResult* c_result, ClusterSums* sums);
+
+
 
 #endif
