@@ -359,9 +359,10 @@ int main(void) {
     // Auto Vectorized C vs C check (assign_autovec / autovec_vs_c_check in kmeans.c)
     autovec_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
 
-    // run boundary size tests
+    // run boundary size tests (on failure, still run cleanup below)
     if (!boundary_tests(&data)) {
-        return 1;
+        printf("Boundary tests failed.\n");
+        goto cleanup;
     }
 
     //timing: C vs XMM vs YMM, same data and same starting centroids
@@ -835,6 +836,7 @@ int boundary_tests(const KMeansData* base_data) {
 
     int boundarySizes[] = { 7, 1003, 1005 };
     int boundaryCount = sizeof(boundarySizes) / sizeof(boundarySizes[0]);
+    int all_ok = 1; //stays 1 only if every size passes every check
 
     printf("==================================================\n");
     printf("BOUNDARY SIZE TESTS\n");
@@ -917,10 +919,17 @@ int boundary_tests(const KMeansData* base_data) {
 
         printf("C baseline completed.\n");
 
-        //call the 3 implementations
-        xmm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
-        ymm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
-        autovec_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+        //call the 3 implementations; each returns 1 only if its labels match C exactly
+        //(all three always run so every result is printed)
+        {
+            int xmm_ok = xmm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+            int ymm_ok = ymm_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+            int auto_ok = autovec_vs_c_check(&data, labels, centroid_X, centroid_Y, &result, &sums);
+
+            if (!xmm_ok || !ymm_ok || !auto_ok) {
+                test_ok = 0;
+            }
+        }
 
     free_memory:
         if (sums_initialized) {
@@ -936,8 +945,11 @@ int boundary_tests(const KMeansData* base_data) {
         free_arrays(&data);
 
         if (!test_ok) {
-            printf("Boundary test failed for N = %d.\n", boundarySizes[b]);
-            return 0;
+            printf("Boundary test FAILED for N = %d.\n", boundarySizes[b]);
+            all_ok = 0; //keep going so the remaining sizes are still reported
+        }
+        else {
+            printf("Boundary test passed for N = %d.\n", boundarySizes[b]);
         }
     }
 
