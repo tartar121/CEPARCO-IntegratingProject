@@ -7,7 +7,9 @@
 //put point to nearest centroid (scalar C version of the assignment step)
 int assign_c(const KMeansData* data, const float* centroid_X,
     const float* centroid_Y, int* labels, float* min_d2) {
+#ifdef SCALAR_BUILD
 #pragma loop(no_vector)
+#endif
     for (int i = 0; i < data->N; i++) {
 
         float dx = data->X[i] - centroid_X[0];
@@ -15,7 +17,9 @@ int assign_c(const KMeansData* data, const float* centroid_X,
 
         float min_distance = (dx * dx) + (dy * dy);
         int closest_cluster = 0;
+#ifdef SCALAR_BUILD
 #pragma loop(no_vector)
+#endif
         for (int j = 1; j < data->K; j++) {
 
             dx = data->X[i] - centroid_X[j];
@@ -33,6 +37,63 @@ int assign_c(const KMeansData* data, const float* centroid_X,
         min_d2[i] = min_distance;
     }
 
+    return 1;
+}
+
+//Auto vectorized C of assignment step
+int assign_autovec(const KMeansData* data, const float* centroid_X,
+    const float* centroid_Y, int* labels, float* min_d2) {
+
+    const int N = data->N;
+    const int K = data->K;
+
+    //restrict pointers allow compiler to vectorize
+    const float* __restrict X = data->X;
+    const float* __restrict Y = data->Y;
+    int* __restrict label = labels;
+    float* __restrict md2 = min_d2;
+
+    //coords of centroid 0
+    const float CX0 = centroid_X[0];
+    const float CY0 = centroid_Y[0];
+
+	//initialize min_d2 and labels with centroid 0
+    //VECTORIZED: processes several points at once
+    for (int i = 0; i < N; i++) {
+
+        float dx = X[i] - CX0;
+        float dy = Y[i] - CY0;
+
+        min_d2[i] = (dx * dx) + (dy * dy);
+        labels[i] = 0;
+    }
+
+    //compare every point to each centroid, updates min_d2 and labels if current centroid is closer
+	//SEQUENTIAL: each centroid updates distance from previous ones
+    for (int j = 1; j < K; j++) {
+
+        const float CX = centroid_X[j];
+        const float CY = centroid_Y[j];
+
+//ivdep: tells compiler there are no dependencies in the iterations for vectorization
+#pragma loop(ivdep)
+		//VECTORIZED: processes several points at once
+        for (int i = 0; i < N; i++) {
+
+            float dx = X[i] - CX;
+            float dy = Y[i] - CY;
+            float distance = (dx * dx) + (dy * dy);
+
+			//get current min distance and label so far
+            float current = md2[i];
+            int best = label[i];
+
+			//update if next centroid is closer
+            int better = (distance < current);
+            md2[i] = better ? distance : current;
+            label[i] = better ? j : best;
+        }
+    }
     return 1;
 }
 

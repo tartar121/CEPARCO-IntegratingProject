@@ -46,6 +46,10 @@ typedef int (*AssignFn)(const KMeansData* data, const float* centroid_X,
 int assign_c(const KMeansData* data, const float* centroid_X,
     const float* centroid_Y, int* labels, float* min_d2);
 
+//auto vectorized assignment step
+int assign_autovec(const KMeansData* data, const float* centroid_X,
+    const float* centroid_Y, int* labels, float* min_d2);
+
 int kmeans(const KMeansData* data, AssignFn assign, float* centroid_X, float* centroid_Y,
     int* labels, float* min_d2, ClusterSums* sums, KMeansResult* result, int policy);
 
