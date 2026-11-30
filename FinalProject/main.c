@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
         int calls = (1 << 22) / td.N;   //keeps the work per timed run about the same
         if (calls < 1) calls = 1;
 
-        printf("--------------------------------------------------------------\n");
+        printf("---------------------------------------------------------------------------\n");
         printf("7. Timing: C vs XMM vs YMM vs Auto Vectorized C (N = %d, K = %d, 30 runs)\n", td.N, td.K);
 
         for (int v = 0; v < 4; v++) {
@@ -420,7 +420,7 @@ int main(int argc, char** argv) {
             printf("%-8s %10.4f %10.4f %8.2fx %10.0f%%\n", names[v],
                 only[v].mean, only[v].min, speedup, 100.0 * speedup / ideal[v]);
         }
-        printf("--------------------------------------------------------------\n\n");
+        printf("---------------------------------------------------------------------------\n\n");
     }
 
     //memory bandwidth ceiling (single thread, copy)
@@ -1451,9 +1451,9 @@ int empty_cluster_experiment(void) {
         d.Y[j] = d.Y[0];
     }
 
-    printf("--------------------------------------------------------------\n");
+    printf("-----------------------------------------------------------------------\n");
     printf("9. Empty-Cluster Experiment: Policy A vs Policy B (N = %d, K = %d)\n", N, K);
-    printf("--------------------------------------------------------------\n");
+    printf("-----------------------------------------------------------------------\n");
 
     //Part 1: Convergence behavior & Inertia effect (TOL = 0.001, MAX_ITER = 100)
     printf("\n[A] Convergence & Inertia Effect (TOL = %.3f, MAX_ITER = %d)\n", d.TOL, d.MAX_ITER);
@@ -1507,7 +1507,7 @@ int empty_cluster_experiment(void) {
             names[v], statA.median, statB.median, extra_ms, overhead_pct);
     }
 
-    printf("--------------------------------------------------------------\n\n");
+    printf("-----------------------------------------------------------------------\n\n");
     ok = 1;
 
 done:
