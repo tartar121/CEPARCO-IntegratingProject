@@ -1,6 +1,280 @@
+
 # CEPARCO Integrating Project
-## Performance Study of Register-Width for K-Means Clustering: Scalar C versus XMM and YMM SIMD Implementations 
-**1st Term AY 2026-2027 | S01 Group 2**
+## Performance Study of Register-Width for K-Means Clustering: Scalar C versus XMM and YMM SIMD Implementations
+**1st Term AY 2026–2027 | S01 Group 2**
+
+**Members:**
+- Daniel Jedrick C. Dabuit
+- Ethan Daniel B. Magbatoc
+- Jose Bryan L. Perez
+- Tara Ysabel P. Uy
+
+---
+
+# Milestone #3: Final Project Report (Week 13)
+
+**Final Demo Video:** [Watch Final Presentation Video](http://)
+
+## 0. Abstract
+
+This study evaluates how x86-64 SIMD register width impacts the performance of Lloyd's K-Means clustering on a single CPU core. Using a fixed structure-of-arrays (`X[]`, `Y[]`) single-precision (`float32`) layout, identical synthetic Gaussian datasets, and deterministic empty-cluster handling, we compare a strict scalar C baseline (`assign_c`) against 128-bit XMM (`assign_xmm`, 4 floats/instruction) and 256-bit YMM (`assign_ymm`, 8 floats/instruction) NASM assembly kernels, as well as MSVC auto-vectorized C (`assign_autovec`, `/arch:AVX2`).
+
+Across 20 `(N, K)` configurations spanning `N ∈ [2^10, 2^24]` and `K ∈ {4, 8, 16, 32}` in `Release | x64`, all implementations achieved bit-exact label equivalence with scalar C (0 mismatches).
+
+YMM achieved a **4.19x geometric mean whole-run speedup (6.80x assignment-only)**, while XMM achieved **2.90x (3.71x assignment-only)**.
+
+Compiler auto-vectorization at AVX2 width reached 72%-86% of YMM performance on cache-resident grids (`N ≤ 65,536`) but degraded to 23%-53% at `N ≥ 2^20` due to K repeated passes over DRAM.
+
+Finally, Policy B empty-cluster relocation reduced empty-cluster events from 120 to 15 and reduced final inertia by 0.47%, with approximately 0.52-0.89 ms SIMD runtime overhead.
+
+---
+
+## 1. Milestone #3 Deliverable Checklist
+
+- [x] **YMM assignment kernel (`ymm.asm`) completed and verified** 0 label mismatches against Scalar C across all unit, boundary, and sweep tests.
+- [x] **Auto-vectorized C build (`AutoVectorized | x64`, `/arch:AVX2`) compared against hand-written kernels** verified via `/FAcs` listing `kmeans.cod`: 256-bit YMM instructions emitted, zero `vfmadd` instructions.
+- [x] **Boundary sizes tested**. `N ∈ {7, 1003, 1005}` verified with real return-code aggregation; `Boundary Size Tests: PASS`.
+- [x] **Full benchmarks across all N and K under controlled protocol** `Release | x64` primary, `Debug | x64` secondary, 3 repeats per cell exported to `results/`.
+- [x] **Empty-cluster results measured** event counts, Policy B extra runtime cost, and effect on `double` inertia.
+- [x] **GitHub repository updated** with source code, parallel algorithm discussion, sequential vs. parallel comparisons, and reverse-chronological README.
+- [ ] **Optional extensions omitted** vectorized centroid update, CUDA port, and conference paper.
+
+---
+
+## 2. Parallel Design & Protocol Clarifications
+
+### 2.1 Register-Width Parallelism & Kernel Design
+
+"Parallel execution" in this study refers strictly to **single-core SIMD data-level parallelism**, with the thread pinned to one CPU core using `SetThreadAffinityMask` to isolate register width without multi-threading variance.
+
+1. **Structure-of-Arrays Layout & Squared Distance:** Coordinates are stored in separate 32-byte aligned `float` arrays (`X[]` and `Y[]`) and compared using squared Euclidean distance:
+
+   `d² = (x - cx)² + (y - cy)²`
+
+   The implementation avoids `sqrtf` and uses separate multiply and add instructions (no FMA) so floating-point rounding matches scalar C.
+
+2. **Scalar C Baseline (`assign_c`):** Compiled in `Release | x64` with `-DSCALAR_BUILD` and `#pragma loop(no_vector)` to disable auto-vectorization.
+
+3. **128-bit XMM Kernel (`assign_xmm` in `xmm.asm`):** Broadcasts each centroid `(cx, cy)` across 4 lanes (`xmm0-xmm15`), tracks winning cluster indices in integer registers (`vpaddd`), updates minimum squared distances branch-free using `vcmpps` and `vblendvps`, and processes `N mod 4` remainder elements in `assign_tail_c`.
+
+4. **256-bit YMM Kernel (`assign_ymm` in `ymm.asm`):** Uses the identical centroid-broadcast algorithm widened to 8 lanes (`ymm0-ymm15`), tracking cluster indices in float registers and converting via `vcvttps2dq`, with `N mod 8` remainder elements handled by `assign_tail_c`.
+
+5. **Compiler Auto-Vectorized C (`assign_autovec`):** Uses a centroid-outer loop structure compiled under `AutoVectorized | x64` (`/O2 /arch:AVX2`).
+
+### 2.2 Required Execution & Measurement Clarifications
+
+- **Fixed-Iteration Execution:** In timing mode (`FIXED_ITERS > 0`), convergence checking is disabled (`TOL = 0.0f`) so every version executes the exact same iteration count and floating-point work. In correctness mode (`FIXED_ITERS == 0`), the loop terminates when maximum centroid movement drops below `TOL` or reaches `MAX_ITER`. For the N × K sweep, iterations scale from 100 (small grids) down to 5 (for `N ≥ 2^20, K = 32`), and timed runs scale from 30 down to 5. Exact counts are recorded per row in `results/`.
+
+- **Timing Boundaries:** All timings use `QueryPerformanceCounter` after touching allocated arrays to avoid page faults. Whole-run timing measures the complete fixed-iteration K-Means loop (assignment + centroid accumulation/division + empty-cluster handling), excluding data generation, heap allocation, and final inertia calculation. Assignment-only timing isolates repeated direct calls to `AssignFn` over fixed centroids. Each sweep cell executes 3 independent repeats and reports the median across repeats (`sweep_<build>_<timestamp>.csv`) alongside raw trial rows (`_runs.csv`).
+
+- **Empty-Cluster Relocation Semantics (Policy A vs. Policy B):**
+  - **Policy A:** An empty cluster (`count == 0`) retains its previous coordinates.
+  - **Policy B:** An empty cluster is relocated to the data point with the largest squared distance (`min_d2`) computed during the assignment pass immediately preceding the update (ties broken by lowest point index). The relocated point retains its old cluster label until the next assignment step, and the relocation shift counts toward convergence movement.
+
+- **Final Inertia Calculation:** After the K-Means loop completes, one extra untimed assignment pass runs on the final centroids, and all squared distances (`min_d2[i]`) are summed in `double` precision.
+
+### 2.3 Build Attribution & Assembly Verification
+
+- **`Release | x64`:** Primary benchmark supplying Scalar C, XMM, and YMM rows (`SCALAR_BUILD` defined; `/arch:AVX2` omitted).
+  - Source: `results/sweep_Release_20261130_231349.csv`
+
+- **`AutoVectorized | x64`:** Supplies the AUTOVEC (AVX2) row benchmarked against Release Scalar C. Inspection of the `/FAcs` compiler listing (`kmeans.cod`) confirmed 256-bit YMM instructions (`vsubps`, `vmulps`, `vaddps`, `vcmpps`) in `assign_autovec` and zero `vfmadd` instructions anywhere in the assignment functions.
+  - Source: `results/sweep_AutoVectorized-AVX2_20261130_232739.csv`
+  - Because this configuration omits `SCALAR_BUILD`, its internal C baseline runs slower than Release Scalar C. Its internal C/XMM/YMM speedups are therefore excluded.
+
+- **`Debug | x64`:** Secondary unoptimized (`/Od`) comparison illustrating baseline inflation.
+  - Source: `results/sweep_Debug_20261130_233820.csv`
+
+---
+
+## 3. Experimental Setup & Verification
+
+### 3.1 Test Platform
+
+- **CPU:** Intel Core i5-13420H (13th Gen, pinned to 1 core during benchmarks)
+- **RAM:** 16.0 GB (32-byte aligned allocations via `_aligned_malloc`)
+- **OS & Toolchain:** Windows 11, Visual Studio 2022/2026, NASM (`C:\nasm\nasm.exe`)
+
+### Screenshots
+
+Hardware Specifications
+
+![Test Machine](screenshots/testmachine_clean.png)
+
+Unit & Boundary Tests
+
+![Tests & Boundaries](screenshots/final_output1.png)
+
+Timing & Bandwidth
+
+![Timing & Bandwidth](screenshots/final_output2.png)
+
+Empty-Cluster Experiment
+
+![Empty Cluster](screenshots/final_output3.png)
+
+*Note: Console timings vary slightly between runs. All tables below quote the saved logs and median CSVs in `results/`.*
+
+### 3.2 Correctness & Boundary Verification
+
+All **6 unit tests** pass:
+
+1. Test 1: Hand-worked example, convergence.
+2. Test 2: Duplicate points and empty clusters.
+3. Test 3: Fixed iterations.
+4. Test 4: Policy B relocation.
+5. Test 5: Five-point example, Policy A.
+6. Test 5: Five-point example, Policy B.
+
+Boundary Size Tests at odd lengths `N ∈ {7, 1003, 1005}` also passed, verifying scalar tail handling with 0 label mismatches against C.
+
+Across all 20 `(N, K)` cells in all three sweeps, every version recorded **0 label mismatches (`valid = 1`)**.
+
+**Test Output:**
+
+```text
+--------------- TESTS
+Test 1 (hand-worked example, converges): PASS
+Test 2 (duplicate points / empty clusters): PASS
+Test 3 (fixed iterations): PASS
+Test 4 (Policy B relocation): PASS
+Test 5 (five-point example, Policy A): PASS
+Test 5 (five-point example, Policy B): PASS
+----------------------------------------------
+Boundary Size Tests (N = 7, 1003, 1005): PASS
+(0 label mismatches across XMM, YMM, AUTOVEC)
+```
+
+
+---
+
+## 4. Benchmark Results
+
+### 4.1 Primary Sweep: Release | x64 & AUTOVEC (AVX2) vs. Scalar C
+
+**Median of 3 Repeats**
+
+Sources:
+- `results/sweep_Release_20261130_231349.csv`
+- `results/sweep_AutoVectorized-AVX2_20261130_232739.csv`
+
+| N (Power of 2 / Actual) | K | Iters | Runs | Scalar C Whole (ms) | XMM Whole (ms) | YMM Whole (ms) | Whole XMM | Whole YMM | Whole AUTOVEC (AVX2) | Assign XMM | Assign YMM | Assign AUTOVEC (AVX2) | AUTOVEC / YMM Whole |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2¹⁰ (1,024) | 4 | 100 | 30 | 0.497 | 0.191 | 0.150 | **2.63x** | **3.35x** | 2.53x | 4.45x | 8.39x | 5.90x | 85.0% |
+| 2¹⁰ (1,024) | 8 | 100 | 30 | 0.713 | 0.284 | 0.195 | **2.52x** | **3.67x** | 2.72x | 3.67x | 7.03x | 4.78x | 81.2% |
+| 2¹⁰ (1,024) | 16 | 100 | 30 | 1.179 | 0.461 | 0.295 | **2.49x** | **3.86x** | 2.91x | 2.96x | 5.66x | 3.78x | 79.3% |
+| 2¹⁰ (1,024) | 32 | 100 | 30 | 2.118 | 0.864 | 0.504 | **2.42x** | **4.17x** | 3.06x | 2.53x | 4.97x | 3.41x | 74.8% |
+| 2¹³ (8,192) | 4 | 100 | 30 | 4.510 | 1.540 | 1.299 | **2.97x** | **3.52x** | 2.84x | 4.32x | 8.22x | 4.76x | 86.1% |
+| 2¹³ (8,192) | 8 | 100 | 30 | 6.517 | 2.238 | 1.594 | **2.86x** | **3.98x** | 3.01x | 3.88x | 7.37x | 4.51x | 78.5% |
+| 2¹³ (8,192) | 16 | 100 | 30 | 10.187 | 3.735 | 2.397 | **2.73x** | **4.25x** | 3.04x | 3.19x | 6.10x | 3.89x | 75.5% |
+| 2¹³ (8,192) | 32 | 100 | 30 | 22.419 | 7.078 | 4.124 | **3.22x** | **5.45x** | 3.92x | 3.43x | 6.65x | 4.39x | 72.2% |
+| 2¹⁶ (65,536) | 4 | 100 | 30 | 37.354 | 12.404 | 10.009 | **3.01x** | **3.74x** | 2.86x | 4.52x | 8.60x | 4.84x | 85.5% |
+| 2¹⁶ (65,536) | 8 | 100 | 30 | 55.234 | 17.979 | 12.954 | **3.06x** | **4.31x** | 3.12x | 3.87x | 7.43x | 4.42x | 78.8% |
+| 2¹⁶ (65,536) | 16 | 100 | 20 | 88.740 | 30.404 | 19.506 | **2.91x** | **4.55x** | 3.26x | 3.53x | 6.74x | 4.31x | 74.6% |
+| 2¹⁶ (65,536) | 32 | 64 | 16 | 120.381 | 36.777 | 21.202 | **3.29x** | **5.67x** | 4.04x | 3.65x | 7.06x | 4.65x | 72.1% |
+| 2²⁰ (1,048,576) | 4 | 32 | 16 | 196.138 | 65.556 | 55.743 | **2.98x** | **3.49x** | 1.71x | 4.42x | 6.52x | 1.67x | 52.8% |
+| 2²⁰ (1,048,576) | 8 | 16 | 16 | 144.140 | 47.828 | 34.467 | **3.04x** | **4.22x** | 1.54x | 3.95x | 7.02x | 1.51x | 40.2% |
+| 2²⁰ (1,048,576) | 16 | 8 | 16 | 115.919 | 39.900 | 25.550 | **2.92x** | **4.50x** | 1.41x | 3.67x | 6.91x | 1.47x | 32.8% |
+| 2²⁰ (1,048,576) | 32 | 5 | 12 | 150.886 | 46.117 | 27.114 | **3.28x** | **5.54x** | 1.54x | 3.71x | 7.05x | 1.59x | 28.4% |
+| 2²⁴ (16,777,216) | 4 | 5 | 6 | 475.007 | 171.209 | 155.445 | **2.77x** | **3.06x** | 1.40x | 4.14x | 5.20x | 1.27x | 50.6% |
+| 2²⁴ (16,777,216) | 8 | 5 | 5 | 716.498 | 242.782 | 184.917 | **2.95x** | **3.87x** | 1.25x | 3.93x | 6.59x | 1.20x | 34.6% |
+| 2²⁴ (16,777,216) | 16 | 5 | 5 | 1,170.225 | 404.413 | 265.139 | **2.88x** | **4.41x** | 1.11x | 3.43x | 6.70x | 1.13x | 26.4% |
+| 2²⁴ (16,777,216) | 32 | 5 | 5 | 2,448.441 | 744.226 | 443.643 | **3.29x** | **5.50x** | 1.24x | 3.62x | 6.96x | 1.20x | 22.9% |
+| **Geometric Mean (20 Cells)** | - | - | - | - | - | - | **2.90x** | **4.19x** | **2.24x** | **3.71x** | **6.80x** | **2.77x** | - |
+
+### 4.2 Empty-Cluster Experiment (N = 65,536, K = 16)
+
+Source: `results/consolerun_emptycluster.txt`
+
+The experiment duplicates point 0 across indices `0..K-1` to force `K-1 = 15` initial empty clusters.
+
+| Metric / Implementation | Policy A (Retain Empty) | Policy B (Relocate to Farthest) | Difference / Impact |
+|---|---:|---:|---|
+| **Empty-Cluster Events (100 iters)** | 120 | **15** | **-87.5%** (15 initial empties resolved in iter 1) |
+| **Final Inertia (`double`)** | 16,155,769.50 | **16,079,186.21** | **-0.47%** (lower clustering distortion) |
+| **Convergence (100 iters)** | Not converged | Not converged | Identical across C, XMM, YMM, AUTOVEC |
+| **XMM Fixed-20-Iter Time (ms)** | 6.13 | 6.75 | **+0.62 ms** relocation overhead |
+| **YMM Fixed-20-Iter Time (ms)** | 4.21 | 4.73 | **+0.52 ms** relocation overhead |
+| **AUTOVEC Fixed-20-Iter Time (ms)** | 4.53 | 5.42 | **+0.89 ms** relocation overhead |
+| **Scalar C Fixed-20-Iter Time (ms)** | 15.88 | 19.94 | **+4.06 ms** (inflated by branch predictability under Policy A) |
+
+### 4.3 Secondary Sweep: Debug | x64 (`/Od` Unoptimized Baseline)
+
+Source: `results/sweep_Debug_20261130_233820.csv`
+
+**Geometric Mean Speedups (Debug | x64):**
+
+- Whole-run XMM: **5.77x**
+- Whole-run YMM: **7.15x**
+- Assignment-only XMM: **13.54x**
+- Assignment-only YMM: **25.13x**
+- AUTOVEC: **0.79x** (unvectorized under `/Od`)
+
+**Takeaway:** Because `xmm.asm` and `ymm.asm` execute identical machine code in Debug and Release while `/Od` leaves C unoptimized with heavy memory traffic, Debug inflates SIMD speedups. `Release | x64` is the primary baseline.
+
+---
+
+
+## 5. Discussion, Limitations & AHA Moments
+
+### 5.1 Performance Analysis
+
+- **Super-Linear Assignment Speedups (>4x XMM, >8x YMM):** At `N = 65,536, K = 4`, assignment-only speedup reaches **4.52x (XMM)** and **8.60x (YMM)**. Because scalar C relies on conditional minimum-tracking branches and executes fewer than one element per cycle, the nominal 4x/8x register-width ceiling is generous.
+
+- **Amdahl's Law Cap from Sequential Centroid Update:** YMM achieves a **6.80x** geometric mean speedup in assignment-only timing versus **4.19x** in whole-run timing because centroid accumulation (`ClusterSums`) and division remain scalar C across all builds. Consequently, whole-run speedup rises with K (from **3.06x at K = 4** to **5.50x at K = 32** for `N = 2^24`) as the parallel `O(NK)` assignment step dominates runtime.
+
+- **Cache Locality vs. Memory-Pass Collapse in Auto-Vectorization:** On cache-resident grids (`N ≤ 65,536`), `assign_autovec` (AVX2) reaches **72%–86%** of YMM whole-run speed. Once data spills out of L2/L3 cache (`N ≥ 2^20`), AUTOVEC drops to **23%–53%** of YMM because its centroid-outer loop streams `X`, `Y`, `min_d2`, and `labels` from DRAM K times per iteration, whereas XMM and YMM load each point once and broadcast centroids in registers.
+
+### 5.2 AHA Moments
+
+1. **Unvectorized Stages Bound End-to-End Speedup:** Even an 8.6x faster assignment kernel yields approximately 3.7x whole-run gain at small K until the `O(NK)` distance workload outweighs the scalar centroid update.
+
+2. **Traversal Order Governs Large-N Scaling:** Compiler auto-vectorization matched YMM closely inside L2/L3 cache but became DRAM bandwidth-bound at `N ≥ 2^20` due to K repeated memory passes.
+
+3. **A Flawed Baseline Misleads:** Measuring `AutoVectorized | x64` against its own internal C baseline initially inflated XMM/YMM speedups because that configuration omitted `SCALAR_BUILD`. Cross-referencing against `Release | x64` Scalar C isolated compiler auto-vectorization performance.
+
+4. **Tests Must Be Able to Fail:** `boundary_tests()` originally ignored the return values of `xmm_vs_c_check`, `ymm_vs_c_check`, and `autovec_vs_c_check` and printed `PASS` unconditionally. Aggregating return flags ensured genuine verification.
+
+### 5.3 Limitations & What Is Not Working
+
+1. **Scalar Centroid Update:** Centroid accumulation and division remain sequential C in all builds, limiting whole-run speedup at small K.
+
+2. **Single-Core Execution:** Parallelism is restricted to single-core SIMD register width (`xmm`/`ymm`); multi-threading was out of scope.
+
+3. **Reduced Iterations at N = 2^24:** Large-grid sweeps used 5 iterations and 5 repeats to keep runtime tractable, increasing the relative share of per-run loop overhead.
+
+4. **Single-Case Empty-Cluster Dataset:** The empty-cluster benchmark tests one synthetic duplicate-centroid configuration (`N = 65,536, K = 16`) and infers Policy B cost from whole-loop time difference rather than an isolated inner timer.
+
+5. **Boundary Test K Coverage:** Odd-size boundary tests (`N = 7, 1003, 1005`) exercised `K = 4` under Policy A rather than sweeping `K ∈ {1, 3, 32}`.
+
+6. **Optional Stretch Goals Omitted:** Vectorized centroid update, CUDA GPU port, and conference paper were left unimplemented to prioritize CPU SIMD benchmarking.
+
+---
+
+## 6. Conclusion
+
+Hand-written 128-bit XMM and 256-bit YMM assembly assignment kernels preserved bit-exact label equivalence with scalar C across all unit tests, odd boundary sizes, and 20 `(N, K)` configurations while delivering **2.90x (XMM)** and **4.19x (YMM)** geometric mean whole-run speedups (**3.71x and 6.80x assignment-only**).
+
+YMM outperformed XMM in every tested configuration, and point-outer register tiling prevented the DRAM bandwidth bottleneck seen in compiler auto-vectorization at `N ≥ 2^20`.
+
+Policy B relocation cut empty-cluster events from 120 to 15 and lowered final inertia by 0.47%, with approximately 0.52-0.89 ms SIMD overhead.
+
+---
+
+## 7. AI Usage Declaration and Acknowledgements
+In accordance with course policy, all AI assistance used during development, debugging, and reporting is declared below.
+
+- **Kernels:** `xmm.asm` and `ymm.asm` were written entirely by **Daniel Jedrick C. Dabuit** without AI-generated kernel code. They are adapted from our earlier CEPARCO SIMD project ([`xmm.asm`](https://github.com/ethanndaniel/CEPARCO-SIMD/blob/master/FinalProject/xmm.asm), [`ymm.asm`](https://github.com/ethanndaniel/CEPARCO-SIMD/blob/master/FinalProject/ymm.asm)): the NASM layout, Win64 calling convention, and register handling carry over from that project, while the K-means assignment logic (squared distance, compare-and-blend minimum, label and smallest-distance stores, and leftover handling) was written specifically for this project.
+- **Who wrote what:**
+  - **Ethan Daniel B. Magbatoc:** Project setup, input validation, array allocation, Gaussian data generation, initial scalar C K-means implementation with core pinning, initial compiler auto-vectorized C implementation (`assign_autovec`) and build configuration, and initial boundary size test harness (`N = 7, 1003, 1005`).
+  - **Jose Bryan L. Perez:** Policy B (empty-cluster relocation) in `kmeans.c`.
+  - **Daniel Jedrick C. Dabuit:** Hand-written XMM and YMM assembly kernels (`xmm.asm`, `ymm.asm`) and their C wrappers (`assign_xmm`, `assign_ymm`).
+  - **Tara Ysabel P. Uy:** Double-precision centroid update with `ClusterSums`, K-means loop with function-pointer assignment step, `double` inertia calculation, known-answer unit tests, `xorshift32` PRNG, timing harness, memory-bandwidth copy test, boundary test return-code fixes, automated multi-repeat N x K CSV sweep integration, and empty-cluster experiment runs.
+- **Prior work:** The centroid-oriented design (comparing a vector of points against one centroid at a time) follows Al Hasib et al. [7]. Lloyd [1], Hamerly [6], and Nielsen and Nock [9] are cited in the project proposal.
+- **AI tools used:**
+  - **Claude (Anthropic):** Used by Tara for code review, debugging explanations, and non-kernel harness code (specifically the `boundary_tests()` return-value aggregation and the `run_sweep()` automated multi-repeat N x K benchmark and CSV export driver). Earlier used by Jose for suggestions on implementing Policy B and by Daniel for guidance and bug checking while writing the XMM and YMM kernels.
+  - **ChatGPT (OpenAI):** Used by Ethan for suggestions and implementation assistance with the Box-Muller transform and Gaussian blob generator, and in Milestone #3 for guidance in configuring the `AutoVectorized | x64` (`/arch:AVX2`) build. Used by Tara in earlier milestones for reviewing project status, discussing benchmark results, and documentation suggestions.
+- **AI assistance and verification:** AI tools served strictly as supplementary resources for guidance, code review, non-kernel test/benchmark harness utilities, and documentation. Group members authored all assembly kernels (`xmm.asm`, `ymm.asm`) and remained responsible for implementing, integrating, executing, and verifying all builds, assembly listings, and saved experiment logs.
 
 ---
 
