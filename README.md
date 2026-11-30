@@ -181,8 +181,8 @@ _**TODO for Week 13:** sweep over the planned `N` and `K`, boundary sizes (`N = 
 _This is the revised proposal that was submitted to our professor (`CEPARCO_Group2_ProjectProposalRevised.pdf`)._
 
 ## Project Proposal Video Pitch
-- ~~**Video pitch (5-8 min):** [Watch here](https://drive.google.com/file/d/17PanjDcpvq3jb04gxR7asMjCW3-3cH5n/view?usp=sharing)~~
-
+- ~~**(old) Video pitch (5-8 min):** [Watch here](https://drive.google.com/file/d/17PanjDcpvq3jb04gxR7asMjCW3-3cH5n/view?usp=sharing)~~
+- **(new/revised) Video pitch:** [Watch here](https://)
 ---
 
 ## Abstract
