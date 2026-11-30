@@ -1,0 +1,103 @@
+-------------------------------------------------
+TESTS
+Test 1 (hand-worked example, converges): PASS
+Test 2 (duplicate points / empty clusters): PASS
+Test 3 (fixed iterations): PASS
+Test 4 (Policy B relocation): PASS
+Test 5 (five-point example, Policy A): PASS
+Test 5 (five-point example, Policy B): PASS
+-------------------------------------------------
+
+--------------------------------------------------------------
+SWEEP (Release), 3 repeat(s) of the whole grid
+Per-repeat rows: sweep_Release_20261130_231349_runs.csv
+Median over repeats: sweep_Release_20261130_231349.csv
+Speedups are median-based, versus C in the same cell.
+--------------------------------------------------------------
+[rep 1/3] N = 1024      K = 4  (iters 100, runs 30)  whole: XMM 2.71x YMM 3.42x AUTO 2.28x | assign: XMM 4.73x YMM 8.97x AUTO 3.16x | labels match C
+[rep 1/3] N = 1024      K = 8  (iters 100, runs 30)  whole: XMM 2.63x YMM 3.73x AUTO 2.01x | assign: XMM 3.51x YMM 6.72x AUTO 2.39x | labels match C
+[rep 1/3] N = 1024      K = 16 (iters 100, runs 30)  whole: XMM 2.45x YMM 3.86x AUTO 1.75x | assign: XMM 2.85x YMM 5.46x AUTO 1.89x | labels match C
+[rep 1/3] N = 1024      K = 32 (iters 100, runs 30)  whole: XMM 2.36x YMM 4.08x AUTO 1.73x | assign: XMM 2.42x YMM 4.63x AUTO 1.65x | labels match C
+[rep 1/3] N = 8192      K = 4  (iters 100, runs 30)  whole: XMM 2.31x YMM 2.44x AUTO 1.68x | assign: XMM 2.80x YMM 5.98x AUTO 1.77x | labels match C
+[rep 1/3] N = 8192      K = 8  (iters 100, runs 30)  whole: XMM 4.13x YMM 5.66x AUTO 3.09x | assign: XMM 5.46x YMM 10.42x AUTO 3.53x | labels match C
+[rep 1/3] N = 8192      K = 16 (iters 100, runs 30)  whole: XMM 2.65x YMM 4.15x AUTO 1.90x | assign: XMM 3.06x YMM 5.84x AUTO 1.99x | labels match C
+[rep 1/3] N = 8192      K = 32 (iters 100, runs 30)  whole: XMM 3.09x YMM 5.39x AUTO 2.27x | assign: XMM 3.26x YMM 6.31x AUTO 2.24x | labels match C
+[rep 1/3] N = 65536     K = 4  (iters 100, runs 30)  whole: XMM 3.01x YMM 3.81x AUTO 2.43x | assign: XMM 4.44x YMM 8.56x AUTO 2.68x | labels match C
+[rep 1/3] N = 65536     K = 8  (iters 100, runs 30)  whole: XMM 3.03x YMM 4.35x AUTO 2.18x | assign: XMM 3.74x YMM 7.15x AUTO 2.29x | labels match C
+[rep 1/3] N = 65536     K = 16 (iters 100, runs 20)  whole: XMM 2.89x YMM 4.56x AUTO 2.04x | assign: XMM 3.34x YMM 6.43x AUTO 2.16x | labels match C
+[rep 1/3] N = 65536     K = 32 (iters  64, runs 16)  whole: XMM 3.29x YMM 5.64x AUTO 2.32x | assign: XMM 3.58x YMM 6.91x AUTO 2.39x | labels match C
+[rep 1/3] N = 1048576   K = 4  (iters  32, runs 16)  whole: XMM 2.98x YMM 3.43x AUTO 1.69x | assign: XMM 4.42x YMM 6.33x AUTO 1.56x | labels match C
+[rep 1/3] N = 1048576   K = 8  (iters  16, runs 16)  whole: XMM 3.08x YMM 4.22x AUTO 1.46x | assign: XMM 3.78x YMM 6.85x AUTO 1.31x | labels match C
+[rep 1/3] N = 1048576   K = 16 (iters   8, runs 16)  whole: XMM 2.95x YMM 4.50x AUTO 1.35x | assign: XMM 3.43x YMM 6.78x AUTO 1.38x | labels match C
+[rep 1/3] N = 1048576   K = 32 (iters   5, runs 12)  whole: XMM 3.28x YMM 5.50x AUTO 1.47x | assign: XMM 3.59x YMM 7.05x AUTO 1.52x | labels match C
+[rep 1/3] N = 16777216  K = 4  (iters   5, runs  6)  whole: XMM 2.75x YMM 3.02x AUTO 1.42x | assign: XMM 4.14x YMM 5.02x AUTO 1.21x | labels match C
+[rep 1/3] N = 16777216  K = 8  (iters   5, runs  5)  whole: XMM 2.93x YMM 3.83x AUTO 1.25x | assign: XMM 3.79x YMM 6.59x AUTO 1.15x | labels match C
+[rep 1/3] N = 16777216  K = 16 (iters   5, runs  5)  whole: XMM 2.87x YMM 4.35x AUTO 1.09x | assign: XMM 3.39x YMM 6.65x AUTO 1.09x | labels match C
+[rep 1/3] N = 16777216  K = 32 (iters   5, runs  5)  whole: XMM 3.26x YMM 5.48x AUTO 1.20x | assign: XMM 3.62x YMM 6.96x AUTO 1.19x | labels match C
+[rep 2/3] N = 1024      K = 4  (iters 100, runs 30)  whole: XMM 2.60x YMM 3.32x AUTO 2.04x | assign: XMM 4.45x YMM 8.39x AUTO 2.97x | labels match C
+[rep 2/3] N = 1024      K = 8  (iters 100, runs 30)  whole: XMM 2.50x YMM 3.44x AUTO 1.93x | assign: XMM 3.68x YMM 7.18x AUTO 2.40x | labels match C
+[rep 2/3] N = 1024      K = 16 (iters 100, runs 30)  whole: XMM 2.56x YMM 3.99x AUTO 1.79x | assign: XMM 2.98x YMM 5.72x AUTO 1.91x | labels match C
+[rep 2/3] N = 1024      K = 32 (iters 100, runs 30)  whole: XMM 2.45x YMM 4.21x AUTO 1.71x | assign: XMM 2.56x YMM 4.97x AUTO 1.72x | labels match C
+[rep 2/3] N = 8192      K = 4  (iters 100, runs 30)  whole: XMM 2.97x YMM 3.58x AUTO 2.35x | assign: XMM 4.52x YMM 8.49x AUTO 2.74x | labels match C
+[rep 2/3] N = 8192      K = 8  (iters 100, runs 30)  whole: XMM 2.83x YMM 3.98x AUTO 2.07x | assign: XMM 3.85x YMM 7.37x AUTO 2.34x | labels match C
+[rep 2/3] N = 8192      K = 16 (iters 100, runs 30)  whole: XMM 2.73x YMM 4.25x AUTO 1.93x | assign: XMM 3.19x YMM 6.10x AUTO 2.03x | labels match C
+[rep 2/3] N = 8192      K = 32 (iters 100, runs 30)  whole: XMM 3.24x YMM 5.45x AUTO 2.25x | assign: XMM 3.43x YMM 6.66x AUTO 2.29x | labels match C
+[rep 2/3] N = 65536     K = 4  (iters 100, runs 30)  whole: XMM 3.01x YMM 3.73x AUTO 2.36x | assign: XMM 4.56x YMM 8.73x AUTO 2.74x | labels match C
+[rep 2/3] N = 65536     K = 8  (iters 100, runs 30)  whole: XMM 3.07x YMM 4.26x AUTO 2.21x | assign: XMM 3.87x YMM 7.53x AUTO 2.42x | labels match C
+[rep 2/3] N = 65536     K = 16 (iters 100, runs 20)  whole: XMM 2.92x YMM 4.55x AUTO 2.07x | assign: XMM 3.53x YMM 6.74x AUTO 2.25x | labels match C
+[rep 2/3] N = 65536     K = 32 (iters  64, runs 16)  whole: XMM 3.25x YMM 5.68x AUTO 2.29x | assign: XMM 3.65x YMM 7.06x AUTO 2.43x | labels match C
+[rep 2/3] N = 1048576   K = 4  (iters  32, runs 16)  whole: XMM 2.99x YMM 3.52x AUTO 1.78x | assign: XMM 4.34x YMM 6.65x AUTO 1.58x | labels match C
+[rep 2/3] N = 1048576   K = 8  (iters  16, runs 16)  whole: XMM 3.01x YMM 4.08x AUTO 1.54x | assign: XMM 3.95x YMM 7.02x AUTO 1.45x | labels match C
+[rep 2/3] N = 1048576   K = 16 (iters   8, runs 16)  whole: XMM 2.88x YMM 4.54x AUTO 1.35x | assign: XMM 3.67x YMM 6.91x AUTO 1.39x | labels match C
+[rep 2/3] N = 1048576   K = 32 (iters   5, runs 12)  whole: XMM 3.23x YMM 5.57x AUTO 1.46x | assign: XMM 3.71x YMM 7.31x AUTO 1.50x | labels match C
+[rep 2/3] N = 16777216  K = 4  (iters   5, runs  6)  whole: XMM 2.77x YMM 3.06x AUTO 1.42x | assign: XMM 4.23x YMM 5.20x AUTO 1.11x | labels match C
+[rep 2/3] N = 16777216  K = 8  (iters   5, runs  5)  whole: XMM 2.97x YMM 3.88x AUTO 1.27x | assign: XMM 3.93x YMM 7.05x AUTO 1.20x | labels match C
+[rep 2/3] N = 16777216  K = 16 (iters   5, runs  5)  whole: XMM 2.88x YMM 4.46x AUTO 1.13x | assign: XMM 3.56x YMM 6.70x AUTO 1.10x | labels match C
+[rep 2/3] N = 16777216  K = 32 (iters   5, runs  5)  whole: XMM 3.31x YMM 5.58x AUTO 1.20x | assign: XMM 3.71x YMM 6.99x AUTO 1.18x | labels match C
+[rep 3/3] N = 1024      K = 4  (iters 100, runs 30)  whole: XMM 2.63x YMM 3.35x AUTO 2.14x | assign: XMM 4.43x YMM 8.37x AUTO 2.92x | labels match C
+[rep 3/3] N = 1024      K = 8  (iters 100, runs 30)  whole: XMM 2.52x YMM 3.67x AUTO 1.88x | assign: XMM 3.67x YMM 7.03x AUTO 2.35x | labels match C
+[rep 3/3] N = 1024      K = 16 (iters 100, runs 30)  whole: XMM 2.49x YMM 3.85x AUTO 1.75x | assign: XMM 2.96x YMM 5.66x AUTO 1.92x | labels match C
+[rep 3/3] N = 1024      K = 32 (iters 100, runs 30)  whole: XMM 2.42x YMM 4.17x AUTO 1.75x | assign: XMM 2.53x YMM 4.97x AUTO 1.72x | labels match C
+[rep 3/3] N = 8192      K = 4  (iters 100, runs 30)  whole: XMM 2.97x YMM 3.52x AUTO 2.29x | assign: XMM 4.32x YMM 8.22x AUTO 2.74x | labels match C
+[rep 3/3] N = 8192      K = 8  (iters 100, runs 30)  whole: XMM 2.86x YMM 3.96x AUTO 2.13x | assign: XMM 3.88x YMM 7.35x AUTO 2.42x | labels match C
+[rep 3/3] N = 8192      K = 16 (iters 100, runs 30)  whole: XMM 2.76x YMM 4.28x AUTO 1.92x | assign: XMM 3.27x YMM 6.23x AUTO 2.07x | labels match C
+[rep 3/3] N = 8192      K = 32 (iters 100, runs 30)  whole: XMM 3.22x YMM 5.51x AUTO 2.29x | assign: XMM 3.46x YMM 6.65x AUTO 2.35x | labels match C
+[rep 3/3] N = 65536     K = 4  (iters 100, runs 30)  whole: XMM 3.04x YMM 3.74x AUTO 2.41x | assign: XMM 4.52x YMM 8.60x AUTO 2.77x | labels match C
+[rep 3/3] N = 65536     K = 8  (iters 100, runs 30)  whole: XMM 3.06x YMM 4.31x AUTO 2.25x | assign: XMM 3.88x YMM 7.43x AUTO 2.39x | labels match C
+[rep 3/3] N = 65536     K = 16 (iters 100, runs 20)  whole: XMM 2.91x YMM 4.55x AUTO 2.07x | assign: XMM 3.57x YMM 6.87x AUTO 2.24x | labels match C
+[rep 3/3] N = 65536     K = 32 (iters  64, runs 16)  whole: XMM 3.30x YMM 5.67x AUTO 2.35x | assign: XMM 3.66x YMM 7.08x AUTO 2.43x | labels match C
+[rep 3/3] N = 1048576   K = 4  (iters  32, runs 16)  whole: XMM 2.98x YMM 3.49x AUTO 1.75x | assign: XMM 4.43x YMM 6.52x AUTO 1.60x | labels match C
+[rep 3/3] N = 1048576   K = 8  (iters  16, runs 16)  whole: XMM 3.04x YMM 4.23x AUTO 1.56x | assign: XMM 3.99x YMM 7.19x AUTO 1.45x | labels match C
+[rep 3/3] N = 1048576   K = 16 (iters   8, runs 16)  whole: XMM 2.92x YMM 4.44x AUTO 1.38x | assign: XMM 3.67x YMM 6.98x AUTO 1.46x | labels match C
+[rep 3/3] N = 1048576   K = 32 (iters   5, runs 12)  whole: XMM 3.32x YMM 5.54x AUTO 1.42x | assign: XMM 3.78x YMM 7.03x AUTO 1.43x | labels match C
+[rep 3/3] N = 16777216  K = 4  (iters   5, runs  6)  whole: XMM 2.77x YMM 3.07x AUTO 1.42x | assign: XMM 4.07x YMM 5.30x AUTO 1.22x | labels match C
+[rep 3/3] N = 16777216  K = 8  (iters   5, runs  5)  whole: XMM 2.95x YMM 3.87x AUTO 1.21x | assign: XMM 4.01x YMM 6.51x AUTO 1.11x | labels match C
+[rep 3/3] N = 16777216  K = 16 (iters   5, runs  5)  whole: XMM 2.89x YMM 4.41x AUTO 1.07x | assign: XMM 3.43x YMM 6.71x AUTO 1.07x | labels match C
+[rep 3/3] N = 16777216  K = 32 (iters   5, runs  5)  whole: XMM 3.29x YMM 5.50x AUTO 1.17x | assign: XMM 3.60x YMM 6.95x AUTO 1.16x | labels match C
+--------------------------------------------------------------
+MEDIAN OF 3 REPEAT(S)
+--------------------------------------------------------------
+[median] N = 1024      K = 4  (iters 100, runs 30)  whole: XMM 2.63x YMM 3.35x AUTO 2.14x | assign: XMM 4.45x YMM 8.39x AUTO 2.97x | labels match C
+[median] N = 1024      K = 8  (iters 100, runs 30)  whole: XMM 2.52x YMM 3.67x AUTO 1.93x | assign: XMM 3.67x YMM 7.03x AUTO 2.39x | labels match C
+[median] N = 1024      K = 16 (iters 100, runs 30)  whole: XMM 2.49x YMM 3.86x AUTO 1.75x | assign: XMM 2.96x YMM 5.66x AUTO 1.91x | labels match C
+[median] N = 1024      K = 32 (iters 100, runs 30)  whole: XMM 2.42x YMM 4.17x AUTO 1.73x | assign: XMM 2.53x YMM 4.97x AUTO 1.72x | labels match C
+[median] N = 8192      K = 4  (iters 100, runs 30)  whole: XMM 2.97x YMM 3.52x AUTO 2.29x | assign: XMM 4.32x YMM 8.22x AUTO 2.74x | labels match C
+[median] N = 8192      K = 8  (iters 100, runs 30)  whole: XMM 2.86x YMM 3.98x AUTO 2.13x | assign: XMM 3.88x YMM 7.37x AUTO 2.42x | labels match C
+[median] N = 8192      K = 16 (iters 100, runs 30)  whole: XMM 2.73x YMM 4.25x AUTO 1.92x | assign: XMM 3.19x YMM 6.10x AUTO 2.03x | labels match C
+[median] N = 8192      K = 32 (iters 100, runs 30)  whole: XMM 3.22x YMM 5.45x AUTO 2.27x | assign: XMM 3.43x YMM 6.65x AUTO 2.29x | labels match C
+[median] N = 65536     K = 4  (iters 100, runs 30)  whole: XMM 3.01x YMM 3.74x AUTO 2.41x | assign: XMM 4.52x YMM 8.60x AUTO 2.74x | labels match C
+[median] N = 65536     K = 8  (iters 100, runs 30)  whole: XMM 3.06x YMM 4.31x AUTO 2.21x | assign: XMM 3.87x YMM 7.43x AUTO 2.39x | labels match C
+[median] N = 65536     K = 16 (iters 100, runs 20)  whole: XMM 2.91x YMM 4.55x AUTO 2.07x | assign: XMM 3.53x YMM 6.74x AUTO 2.24x | labels match C
+[median] N = 65536     K = 32 (iters  64, runs 16)  whole: XMM 3.29x YMM 5.67x AUTO 2.32x | assign: XMM 3.65x YMM 7.06x AUTO 2.43x | labels match C
+[median] N = 1048576   K = 4  (iters  32, runs 16)  whole: XMM 2.98x YMM 3.49x AUTO 1.75x | assign: XMM 4.42x YMM 6.52x AUTO 1.58x | labels match C
+[median] N = 1048576   K = 8  (iters  16, runs 16)  whole: XMM 3.04x YMM 4.22x AUTO 1.54x | assign: XMM 3.95x YMM 7.02x AUTO 1.45x | labels match C
+[median] N = 1048576   K = 16 (iters   8, runs 16)  whole: XMM 2.92x YMM 4.50x AUTO 1.35x | assign: XMM 3.67x YMM 6.91x AUTO 1.39x | labels match C
+[median] N = 1048576   K = 32 (iters   5, runs 12)  whole: XMM 3.28x YMM 5.54x AUTO 1.46x | assign: XMM 3.71x YMM 7.05x AUTO 1.50x | labels match C
+[median] N = 16777216  K = 4  (iters   5, runs  6)  whole: XMM 2.77x YMM 3.06x AUTO 1.42x | assign: XMM 4.14x YMM 5.20x AUTO 1.21x | labels match C
+[median] N = 16777216  K = 8  (iters   5, runs  5)  whole: XMM 2.95x YMM 3.87x AUTO 1.25x | assign: XMM 3.93x YMM 6.59x AUTO 1.15x | labels match C
+[median] N = 16777216  K = 16 (iters   5, runs  5)  whole: XMM 2.88x YMM 4.41x AUTO 1.09x | assign: XMM 3.43x YMM 6.70x AUTO 1.09x | labels match C
+[median] N = 16777216  K = 32 (iters   5, runs  5)  whole: XMM 3.29x YMM 5.50x AUTO 1.20x | assign: XMM 3.62x YMM 6.96x AUTO 1.18x | labels match C
+--------------------------------------------------------------
+Sweep done: 0 cell(s) with a problem.
+Files: sweep_Release_20261130_231349.csv and sweep_Release_20261130_231349_runs.csv
+--------------------------------------------------------------
