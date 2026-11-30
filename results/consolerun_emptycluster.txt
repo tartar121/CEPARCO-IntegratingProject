@@ -1,0 +1,249 @@
+-------------------------------------------------
+TESTS
+Test 1 (hand-worked example, converges): PASS
+Test 2 (duplicate points / empty clusters): PASS
+Test 3 (fixed iterations): PASS
+Test 4 (Policy B relocation): PASS
+Test 5 (five-point example, Policy A): PASS
+Test 5 (five-point example, Policy B): PASS
+-------------------------------------------------
+
+--------------------------------------
+1. Input Validation
+Input is valid.
+--------------------------------------
+
+--------------------------------------
+2. X[] and Y[]
+Points: 1024
+X Address: 000002578D965000
+Y Address: 000002578D966020
+--------------------------------------
+
+--------------------------------------
+3. Data Generation and Centroids
+
+Generated Points:
+Point 0: X = 115.62, Y = 9.89
+Point 1: X = 6.18, Y = 106.09
+Point 2: X = -90.54, Y = -4.40
+Point 3: X = 5.04, Y = -95.95
+Point 4: X = 85.00, Y = -14.87
+
+Initial Centroids:
+Centroid 0: X = 115.62, Y = 9.89
+Centroid 1: X = 6.18, Y = 106.09
+Centroid 2: X = -90.54, Y = -4.40
+Centroid 3: X = 5.04, Y = -95.95
+--------------------------------------
+
+--------------------------------------
+4. Pinning thread to CPU Core 0
+Successfully pinned.
+--------------------------------------
+
+--------------------------------------
+5. Sequential C K-Means
+Iterations: 2
+Converged: 1
+Empty-cluster events: 0
+Inertia: 199666.0206
+Point 0 : Cluster 0
+Point 1 : Cluster 1
+Point 2 : Cluster 2
+Point 3 : Cluster 3
+Point 4 : Cluster 0
+Point 5 : Cluster 1
+Point 6 : Cluster 2
+Point 7 : Cluster 3
+Point 8 : Cluster 0
+Point 9 : Cluster 1
+--------------------------------------
+--------------------------------------
+6. Final Centroids
+Centroid 0: X = 99.06, Y = -0.09
+Centroid 1: X = 0.01, Y = 99.61
+Centroid 2: X = -100.20, Y = 0.80
+Centroid 3: X = 0.15, Y = -99.99
+--------------------------------------
+
+--------------------------------------------------------------
+XMM K-Means vs C
+Iterations: C = 2, XMM = 2
+Label mismatches vs C: 0 of 1024 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 199666.0206, XMM = 199666.0206
+XMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+YMM K-Means vs C
+Iterations: C = 2, YMM = 2
+Label mismatches vs C: 0 of 1024 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 199666.0206, YMM = 199666.0206
+YMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+AutoVectorized C K-Means vs C
+Iterations: C = 2, Auto Vectorized C = 2
+Label mismatches vs C: 0 of 1024 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 199666.0206, Auto Vectorized C = 199666.0206
+Auto Vectorized C validity: PASS
+--------------------------------------------------------------
+
+==================================================
+BOUNDARY SIZE TESTS
+==================================================
+
+--------------------------------------
+Boundary Test: N = 7, K = 4
+--------------------------------------
+C baseline completed.
+--------------------------------------------------------------
+XMM K-Means vs C
+Iterations: C = 2, XMM = 2
+Label mismatches vs C: 0 of 7 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 1087.1472, XMM = 1087.1472
+XMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+YMM K-Means vs C
+Iterations: C = 2, YMM = 2
+Label mismatches vs C: 0 of 7 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 1087.1472, YMM = 1087.1472
+YMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+AutoVectorized C K-Means vs C
+Iterations: C = 2, Auto Vectorized C = 2
+Label mismatches vs C: 0 of 7 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 1087.1472, Auto Vectorized C = 1087.1472
+Auto Vectorized C validity: PASS
+--------------------------------------------------------------
+
+Boundary test passed for N = 7.
+
+--------------------------------------
+Boundary Test: N = 1003, K = 4
+--------------------------------------
+C baseline completed.
+--------------------------------------------------------------
+XMM K-Means vs C
+Iterations: C = 2, XMM = 2
+Label mismatches vs C: 0 of 1003 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193701.8173, XMM = 193701.8173
+XMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+YMM K-Means vs C
+Iterations: C = 2, YMM = 2
+Label mismatches vs C: 0 of 1003 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193701.8173, YMM = 193701.8173
+YMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+AutoVectorized C K-Means vs C
+Iterations: C = 2, Auto Vectorized C = 2
+Label mismatches vs C: 0 of 1003 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193701.8173, Auto Vectorized C = 193701.8173
+Auto Vectorized C validity: PASS
+--------------------------------------------------------------
+
+Boundary test passed for N = 1003.
+
+--------------------------------------
+Boundary Test: N = 1005, K = 4
+--------------------------------------
+C baseline completed.
+--------------------------------------------------------------
+XMM K-Means vs C
+Iterations: C = 2, XMM = 2
+Label mismatches vs C: 0 of 1005 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193752.3101, XMM = 193752.3101
+XMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+YMM K-Means vs C
+Iterations: C = 2, YMM = 2
+Label mismatches vs C: 0 of 1005 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193752.3101, YMM = 193752.3101
+YMM validity: PASS
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+AutoVectorized C K-Means vs C
+Iterations: C = 2, Auto Vectorized C = 2
+Label mismatches vs C: 0 of 1005 (match 100.0000%)
+Max centroid difference: 0
+Inertia: C = 193752.3101, Auto Vectorized C = 193752.3101
+Auto Vectorized C validity: PASS
+--------------------------------------------------------------
+
+Boundary test passed for N = 1005.
+
+==================================================
+Boundary Size Tests: PASS
+==================================================
+
+--------------------------------------------------------------
+7. Timing: C vs XMM vs YMM vs Auto Vectorized C (N = 1024, K = 4, 30 runs)
+
+Whole run (assignment + update), 100 iterations
+Version     Mean ms  Median ms  StdDev ms     Min ms   Speedup
+C             0.576      0.468      0.510      0.467     1.00x
+XMM           0.193      0.192      0.004      0.191     2.99x
+YMM           0.160      0.148      0.051      0.143     3.59x
+AUTOVEC       0.229      0.229      0.009      0.223     2.51x
+
+Assignment step only (one call)
+Version     Mean ms     Min ms   Speedup  Efficiency
+C            0.0044     0.0032     1.00x        100%
+XMM          0.0009     0.0007     5.07x        127%
+YMM          0.0004     0.0004    10.42x        130%
+AUTOVEC      0.0013     0.0011     3.34x         42%
+--------------------------------------------------------------
+
+--------------------------------------------------------------
+8. Memory Bandwidth (copy, 256 MB, 10 runs)
+Best: 30.83 GB/s
+Mean: 28.93 GB/s
+--------------------------------------------------------------
+
+==============================================================
+9. Empty-Cluster Experiment: Policy A vs Policy B (N = 65536, K = 16)
+==============================================================
+
+[A] Convergence & Inertia Effect (TOL = 0.001, MAX_ITER = 100)
+Version  Policy        Iters  Converged   Empty Events    Final Inertia
+C        Policy A        100          0            120      16155769.50
+XMM      Policy A        100          0            120      16155769.50
+YMM      Policy A        100          0            120      16155769.50
+AUTOVEC  Policy A        100          0            120      16155769.50
+C        Policy B        100          0             15      16079186.21
+XMM      Policy B        100          0             15      16079186.21
+YMM      Policy B        100          0             15      16079186.21
+AUTOVEC  Policy B        100          0             15      16079186.21
+
+[B] Runtime Cost of Policy B (FIXED_ITERS = 20, 30 runs)
+Version   Policy A ms  Policy B ms     Extra ms  Overhead %
+C              16.098       20.162       +4.064     +25.25%
+XMM             6.403        7.021       +0.618      +9.64%
+YMM             4.171        4.692       +0.521     +12.49%
+AUTOVEC         8.634        9.520       +0.886     +10.26%
+==============================================================
