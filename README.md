@@ -12,6 +12,7 @@
 ---
 
 # Milestone #3: Final Project Report (Week 13)
+**GitHub Repository:** [View Source Code](https://github.com/tartar121/CEPARCO-IntegratingProject)
 
 **Final Demo Video:** [Watch Final Presentation Video](http://)
 
@@ -449,6 +450,9 @@ _**TODO for Week 13:** sweep over the planned `N` and `K`, boundary sizes (`N = 
   - ChatGPT was used by Ethan (suggestions and implementation help for the Box-Muller transform and the Gaussian blob generator) and by Tara (review of the project status and suggestions for the group questions).
 
 ---
+> Note: The proposal below is preserved as originally submitted.
+> Its TODOs and unchecked milestones reflect the project status
+> at proposal time and are superseded by the Final Report above.
 
 # Project Proposal (Revised)
 
