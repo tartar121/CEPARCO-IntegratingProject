@@ -39,7 +39,7 @@
 | IDE / Compiler | Visual Studio 2022 (MSVC v143), x64 Release (`/O2`) |
 | Assembler | NASM (`nasm -f win64`) |
 
-![Test machine](testmachine.png)
+![Test machine](screenshots/testmachine.png)
 
 ### Preliminary Week 10 Output (N = 1024, K = 4)
 Release x64, `N = 1024`, `K = 4`, `SEED = 67`, Policy A (`FIXED_ITERS = 100` for timing):
@@ -146,9 +146,9 @@ _**TODO for Week 13:** sweep over the planned `N` and `K`, boundary sizes (`N = 
 
 ## Program Output Screenshot
 
-![PO1](programoutput1.png)
-![PO2](programoutput2.png)
-![PO3](programoutput3.png)
+![PO1](screenshots/programoutput1.png)
+![PO2](screenshots/programoutput2.png)
+![PO3](screenshots/programoutput3.png)
 
 ## Project Files
 
