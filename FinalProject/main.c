@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <windows.h>
 #include <string.h>
+#include <time.h>
 #include "kmeans.h"
 
 // gaussian generator parameters
@@ -46,6 +47,8 @@ int benchmark_assign(const KMeansData* data, AssignFn assign,
 int measure_bandwidth(size_t bytes, int runs, double* best_gbps, double* mean_gbps); //copy test (GB/s)
 
 DWORD_PTR pin_core(DWORD core); //pinned core
+int run_sweep(int max_n, int reps); //N x K sweep -> CSV (run with --sweep)
+int empty_cluster_experiment(void); //Policy A vs Policy B: events, cost, and inertia
 
 //FOR TESTING
 //known-answer tests for the C baseline
@@ -197,8 +200,16 @@ static void run_tests(void) {
     printf("-------------------------------------------------\n\n");
 }
 
-int main(void) {
+int main(int argc, char** argv) {
     run_tests(); //run small tests to verify correctness
+
+    //sweep mode: FinalProject.exe --sweep [max_N] [reps]
+    if (argc > 1 && strcmp(argv[1], "--sweep") == 0) {
+        int max_n = (argc > 2) ? atoi(argv[2]) : 0; //optional cap on N (0 = no cap)
+        int reps = (argc > 3) ? atoi(argv[3]) : 3;  //repeats of the whole grid (default 3)
+        timer_init();
+        return run_sweep(max_n, reps) ? 0 : 1;
+    }
 
     //fill with temp values for now
     KMeansData data = { 0 };
@@ -371,9 +382,9 @@ int main(void) {
         td.FIXED_ITERS = 100;   //timing mode: exactly this many iterations
         td.TOL = 0.0f;
 
-        const char* names[4] = { "C", "XMM", "YMM", "AUTOVEC"};
-        double ideal[4] = { 1.0, 4.0, 8.0, 8.0};
-        AssignFn fns[4] = { assign_c, assign_xmm, assign_ymm, assign_autovec};
+        const char* names[4] = { "C", "XMM", "YMM", "AUTOVEC" };
+        double ideal[4] = { 1.0, 4.0, 8.0, 8.0 };
+        AssignFn fns[4] = { assign_c, assign_xmm, assign_ymm, assign_autovec };
         TimingStats whole[4], only[4];
 
         int calls = (1 << 22) / td.N;   //keeps the work per timed run about the same
@@ -427,6 +438,12 @@ int main(void) {
         printf("Best: %.2f GB/s\n", best_gbps);
         printf("Mean: %.2f GB/s\n", mean_gbps);
         printf("--------------------------------------------------------------\n\n");
+    }
+
+    //empty-cluster experiment: Policy A vs Policy B (event counts, Policy B cost, inertia)
+    if (!empty_cluster_experiment()) {
+        printf("Empty-cluster experiment failed.\n");
+        goto cleanup;
     }
 
     // Test asm
@@ -953,9 +970,552 @@ int boundary_tests(const KMeansData* base_data) {
         }
     }
 
-    printf("==================================================\n\n");
-    printf("\nBoundary Size Tests: PASS\n");
+    printf("\n==================================================\n");
+    printf("Boundary Size Tests: %s\n", all_ok ? "PASS" : "FAIL");
     printf("==================================================\n\n");
 
-    return 1;
+    return all_ok;
+}
+
+//SWEEP: N x K grid, repeated, written to CSV files (never overwritten: each run is time-stamped)
+//run with:  FinalProject.exe --sweep [max_N] [reps]
+//   max_N = skip every N larger than this (0 = no cap)     reps = repeats of the whole grid (default 3, max 5)
+//writes:    sweep_<build>_<stamp>_runs.csv    one row per repeat, version and cell
+//           sweep_<build>_<stamp>.csv         the median over the repeats (for the report)
+#if defined(_DEBUG)
+#define SWEEP_BUILD "Debug"
+#define SWEEP_ITER_BUDGET 16777216.0   //2^24 distance evaluations per clustering run (Debug is slower, so less work)
+#define SWEEP_RUN_BUDGET  268435456.0  //2^28 total distance evaluations across the timed runs
+#elif defined(__AVX2__)
+#define SWEEP_BUILD "AutoVectorized-AVX2"
+#define SWEEP_ITER_BUDGET 134217728.0  //2^27
+#define SWEEP_RUN_BUDGET  2147483648.0 //2^31
+#else
+#define SWEEP_BUILD "Release"
+#define SWEEP_ITER_BUDGET 134217728.0  //2^27
+#define SWEEP_RUN_BUDGET  2147483648.0 //2^31
+#endif
+
+#define SWEEP_MIN_ITERS 5
+#define SWEEP_MAX_ITERS 100
+#define SWEEP_MIN_RUNS 5
+#define SWEEP_MAX_RUNS 30
+#define SWEEP_ASSIGN_BUDGET 16777216.0 //2^24 distance evaluations per timed assignment-only run
+#define SWEEP_DEFAULT_REPS 3
+#define SWEEP_MAX_REPS 5
+
+//the numbers stored for one version in one cell
+enum {
+    C_WMEAN, C_WMED, C_WSTD, C_WMIN,     //whole run (ms)
+    C_AMEAN, C_AMED, C_ASTD, C_AMIN,     //one assignment call (ms)
+    C_WSPD, C_ASPD,                      //speedup vs C, from the medians (whole run, assignment only)
+    C_MPTS,                              //million points assigned per second (whole run, median)
+    C_INERTIA, C_MISMATCH, C_CDIFF,      //final inertia, labels that differ from C, max centroid difference
+    C_COUNT
+};
+
+typedef struct {
+    int active;  //1 if this cell is part of the sweep (N <= max_N)
+    int ok;      //1 if the cell ran to the end
+    int N, K, iters, runs, calls;
+    double col[4][C_COUNT]; //[version][column]; version 0 = C, 1 = XMM, 2 = YMM, 3 = AUTOVEC
+} SweepCell;
+
+static const char* SWEEP_HEADER =
+"build,N,K,iters,runs,assign_calls,rep,version,"
+"whole_mean_ms,whole_median_ms,whole_std_ms,whole_min_ms,"
+"assign_mean_ms,assign_median_ms,assign_std_ms,assign_min_ms,"
+"whole_speedup,assign_speedup,mpts_per_s,"
+"inertia,label_mismatches,max_centroid_diff,valid\n";
+
+//how much work each (N, K) cell gets. Every version in a cell uses the same values.
+//iters = FIXED_ITERS, runs = timed runs (plus 1 untimed warm-up), calls = assignment calls per timed run
+static void sweep_plan(int N, int K, int* iters, int* runs, int* calls) {
+    double evals = (double)N * (double)K; //distance evaluations in one assignment step
+
+    int it = (int)(SWEEP_ITER_BUDGET / evals);
+    if (it < SWEEP_MIN_ITERS) it = SWEEP_MIN_ITERS;
+    if (it > SWEEP_MAX_ITERS) it = SWEEP_MAX_ITERS;
+
+    int r = (int)(SWEEP_RUN_BUDGET / (evals * (double)it));
+    if (r < SWEEP_MIN_RUNS) r = SWEEP_MIN_RUNS;
+    if (r > SWEEP_MAX_RUNS) r = SWEEP_MAX_RUNS;
+
+    int c = (int)(SWEEP_ASSIGN_BUDGET / evals);
+    if (c < 1) c = 1;
+
+    *iters = it;
+    *runs = r;
+    *calls = c;
+}
+
+static FILE* sweep_open(const char* path) {
+    FILE* f = NULL;
+#ifdef _MSC_VER
+    if (fopen_s(&f, path, "w") != 0) {
+        f = NULL;
+    }
+#else
+    f = fopen(path, "w");
+#endif
+    return f;
+}
+
+//yyyymmdd_hhmmss, so a new sweep never overwrites an older CSV
+static void sweep_stamp(char* out, size_t n) {
+    time_t t = time(NULL);
+    struct tm tmv;
+#ifdef _MSC_VER
+    localtime_s(&tmv, &t);
+#else
+    localtime_r(&t, &tmv);
+#endif
+    strftime(out, n, "%Y%m%d_%H%M%S", &tmv);
+}
+
+//median of n values (n is small, so insertion sort); sorts v
+static double sweep_median(double* v, int n) {
+    for (int i = 1; i < n; i++) {
+        double x = v[i];
+        int j = i - 1;
+        while (j >= 0 && v[j] > x) {
+            v[j + 1] = v[j];
+            j--;
+        }
+        v[j + 1] = x;
+    }
+    return (n % 2 == 1) ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2.0;
+}
+
+//largest |a - b| over the K centroids (both coordinates)
+static double sweep_max_diff(const float* ax, const float* ay,
+    const float* bx, const float* by, int K) {
+    double m = 0.0;
+    for (int i = 0; i < K; i++) {
+        double dx = fabs((double)ax[i] - (double)bx[i]);
+        double dy = fabs((double)ay[i] - (double)by[i]);
+        if (dx > m) m = dx;
+        if (dy > m) m = dy;
+    }
+    return m;
+}
+
+static void sweep_write_row(FILE* f, const SweepCell* c, int v, const char* rep, const char* name) {
+    const double* x = c->col[v];
+    fprintf(f, "%s,%d,%d,%d,%d,%d,%s,%s,"
+        "%.6f,%.6f,%.6f,%.6f,"
+        "%.8f,%.8f,%.8f,%.8f,"
+        "%.4f,%.4f,%.2f,"
+        "%.4f,%d,%.6g,%d\n",
+        SWEEP_BUILD, c->N, c->K, c->iters, c->runs, c->calls, rep, name,
+        x[C_WMEAN], x[C_WMED], x[C_WSTD], x[C_WMIN],
+        x[C_AMEAN], x[C_AMED], x[C_ASTD], x[C_AMIN],
+        x[C_WSPD], x[C_ASPD], x[C_MPTS],
+        x[C_INERTIA], (int)x[C_MISMATCH], x[C_CDIFF], x[C_MISMATCH] == 0.0 ? 1 : 0);
+}
+
+static int sweep_labels_match(const SweepCell* c) {
+    return c->col[1][C_MISMATCH] == 0.0 && c->col[2][C_MISMATCH] == 0.0 && c->col[3][C_MISMATCH] == 0.0;
+}
+
+static void sweep_print_line(const char* tag, const SweepCell* c) {
+    printf("%s N = %-9d K = %-2d (iters %3d, runs %2d)  whole: XMM %.2fx YMM %.2fx AUTO %.2fx | "
+        "assign: XMM %.2fx YMM %.2fx AUTO %.2fx | %s\n",
+        tag, c->N, c->K, c->iters, c->runs,
+        c->col[1][C_WSPD], c->col[2][C_WSPD], c->col[3][C_WSPD],
+        c->col[1][C_ASPD], c->col[2][C_ASPD], c->col[3][C_ASPD],
+        sweep_labels_match(c) ? "labels match C" : "LABEL MISMATCH");
+}
+
+//runs one (N, K) cell once: validity check for every version, then timing. Returns 1 if it ran to the end.
+static int sweep_run_cell(int N, int K, const AssignFn fns[4], const char* names[4], SweepCell* out) {
+
+    //all declarations first so the gotos below never jump over one
+    int iters, runs, calls;
+    KMeansData d = { 0 };
+    int* labels = NULL;
+    int* c_labels = NULL;
+    float* min_d2 = NULL;
+    float* cx = NULL;
+    float* cy = NULL;
+    float* c_cx = NULL;
+    float* c_cy = NULL;
+    ClusterSums sums = { 0 };
+    int sums_ready = 0;
+    int ok = 0;
+    TimingStats whole[4], only[4];
+    double inertia[4] = { 0 };
+    double cdiff[4] = { 0 };
+    int mismatch[4] = { 0 };
+
+    sweep_plan(N, K, &iters, &runs, &calls);
+
+    d.N = N;
+    d.K = K;
+    d.MAX_ITER = 100;
+    d.TOL = 0.0f;
+    d.SEED = 67;
+    d.EMPTY_POLICY = EMPTY_POLICY_A;
+    d.FIXED_ITERS = iters;
+
+    if (!allocate_arrays(&d)) {
+        printf("N = %d, K = %d: allocation failed, cell skipped.\n", N, K);
+        goto done;
+    }
+
+    labels = (int*)_aligned_malloc((size_t)N * sizeof(int), 32);
+    c_labels = (int*)_aligned_malloc((size_t)N * sizeof(int), 32);
+    min_d2 = (float*)_aligned_malloc((size_t)N * sizeof(float), 32);
+    cx = (float*)malloc(K * sizeof(float));
+    cy = (float*)malloc(K * sizeof(float));
+    c_cx = (float*)malloc(K * sizeof(float));
+    c_cy = (float*)malloc(K * sizeof(float));
+
+    if (!labels || !c_labels || !min_d2 || !cx || !cy || !c_cx || !c_cy ||
+        !cluster_sums_init(K, &sums)) {
+        printf("N = %d, K = %d: allocation failed, cell skipped.\n", N, K);
+        goto done;
+    }
+    sums_ready = 1;
+
+    rng_seed(d.SEED);
+    generate_data(&d);
+
+    //validity: every version runs the same fixed-iteration clustering and must
+    //reproduce the labels of C exactly (labels come from the final inertia pass)
+    for (int v = 0; v < 4; v++) {
+        KMeansResult res;
+
+        initialize_centroids(&d, cx, cy);
+        if (!kmeans(&d, fns[v], cx, cy, labels, min_d2, &sums, &res, d.EMPTY_POLICY) ||
+            !compute_inertia(&d, fns[v], cx, cy, labels, min_d2, &inertia[v])) {
+            printf("N = %d, K = %d: %s clustering failed, cell skipped.\n", N, K, names[v]);
+            goto done;
+        }
+
+        if (v == 0) {
+            memcpy(c_labels, labels, (size_t)N * sizeof(int));
+            memcpy(c_cx, cx, K * sizeof(float));
+            memcpy(c_cy, cy, K * sizeof(float));
+        }
+        else {
+            int bad = 0;
+            for (int i = 0; i < N; i++) {
+                if (labels[i] != c_labels[i]) bad++;
+            }
+            mismatch[v] = bad;
+            cdiff[v] = sweep_max_diff(cx, cy, c_cx, c_cy, K);
+        }
+    }
+
+    //timing
+    for (int v = 0; v < 4; v++) {
+        if (!benchmark_kmeans(&d, fns[v], cx, cy, labels, min_d2, &sums, runs, &whole[v]) ||
+            !benchmark_assign(&d, fns[v], cx, cy, labels, min_d2, calls, runs, &only[v])) {
+            printf("N = %d, K = %d: %s benchmark failed, cell skipped.\n", N, K, names[v]);
+            goto done;
+        }
+    }
+
+    out->N = N;
+    out->K = K;
+    out->iters = iters;
+    out->runs = runs;
+    out->calls = calls;
+
+    for (int v = 0; v < 4; v++) {
+        double* x = out->col[v];
+        x[C_WMEAN] = whole[v].mean;  x[C_WMED] = whole[v].median;
+        x[C_WSTD] = whole[v].stddev; x[C_WMIN] = whole[v].min;
+        x[C_AMEAN] = only[v].mean;   x[C_AMED] = only[v].median;
+        x[C_ASTD] = only[v].stddev;  x[C_AMIN] = only[v].min;
+        x[C_WSPD] = whole[0].median / whole[v].median;
+        x[C_ASPD] = only[0].median / only[v].median;
+        x[C_MPTS] = ((double)N * (double)iters) / (whole[v].median * 1000.0); //million points assigned per second
+        x[C_INERTIA] = inertia[v];
+        x[C_MISMATCH] = (double)mismatch[v];
+        x[C_CDIFF] = cdiff[v];
+    }
+    ok = 1;
+
+done:
+    if (sums_ready) cluster_sums_free(&sums);
+    _aligned_free(labels);
+    _aligned_free(c_labels);
+    _aligned_free(min_d2);
+    free(cx);
+    free(cy);
+    free(c_cx);
+    free(c_cy);
+    free_arrays(&d);
+    return ok;
+}
+
+//returns 1 if every cell ran in every repeat and every version matched C exactly, otherwise 0
+int run_sweep(int max_n, int reps) {
+    static const int sizes[] = { 1024, 8192, 65536, 1048576, 16777216 }; //2^10, 2^13, 2^16, 2^20, 2^24
+    static const int ks[] = { 4, 8, 16, 32 };
+    static const char* names[4] = { "C", "XMM", "YMM", "AUTOVEC" };
+    AssignFn fns[4] = { assign_c, assign_xmm, assign_ymm, assign_autovec };
+
+    int nsizes = (int)(sizeof(sizes) / sizeof(sizes[0]));
+    int nks = (int)(sizeof(ks) / sizeof(ks[0]));
+    int ncells = nsizes * nks;
+
+    if (reps < 1) reps = SWEEP_DEFAULT_REPS;
+    if (reps > SWEEP_MAX_REPS) reps = SWEEP_MAX_REPS;
+
+    char stamp[32], path_runs[128], path_merged[128];
+    sweep_stamp(stamp, sizeof(stamp));
+    snprintf(path_runs, sizeof(path_runs), "sweep_%s_%s_runs.csv", SWEEP_BUILD, stamp);
+    snprintf(path_merged, sizeof(path_merged), "sweep_%s_%s.csv", SWEEP_BUILD, stamp);
+
+    SweepCell* res = (SweepCell*)calloc((size_t)reps * (size_t)ncells, sizeof(SweepCell));
+    if (res == NULL) {
+        printf("Sweep allocation failed.\n");
+        return 0;
+    }
+
+    DWORD_PTR old_affinity = pin_core(0);
+    if (old_affinity == 0) {
+        printf("Failed to pin.\n");
+        free(res);
+        return 0;
+    }
+
+    FILE* runs_csv = sweep_open(path_runs);
+    if (runs_csv == NULL) {
+        printf("Could not open %s for writing.\n", path_runs);
+        SetThreadAffinityMask(GetCurrentThread(), old_affinity);
+        free(res);
+        return 0;
+    }
+    fputs(SWEEP_HEADER, runs_csv);
+    fflush(runs_csv);
+
+    printf("--------------------------------------------------------------\n");
+    printf("SWEEP (%s), %d repeat(s) of the whole grid\n", SWEEP_BUILD, reps);
+    printf("Per-repeat rows: %s\n", path_runs);
+    printf("Median over repeats: %s\n", path_merged);
+    printf("Speedups are median-based, versus C in the same cell.\n");
+    printf("--------------------------------------------------------------\n");
+
+    int bad = 0;
+
+    for (int rep = 0; rep < reps; rep++) {
+        for (int ci = 0; ci < ncells; ci++) {
+
+            int N = sizes[ci / nks];
+            int K = ks[ci % nks];
+            SweepCell* cell = &res[(size_t)rep * ncells + ci];
+
+            if (max_n > 0 && N > max_n) {
+                continue;
+            }
+            cell->active = 1;
+
+            cell->ok = sweep_run_cell(N, K, fns, names, cell);
+
+            if (!cell->ok) {
+                continue;
+            }
+
+            char rep_label[16], tag[24];
+            snprintf(rep_label, sizeof(rep_label), "%d", rep + 1);
+            snprintf(tag, sizeof(tag), "[rep %d/%d]", rep + 1, reps);
+
+            for (int v = 0; v < 4; v++) {
+                sweep_write_row(runs_csv, cell, v, rep_label, names[v]);
+            }
+            fflush(runs_csv);
+            sweep_print_line(tag, cell);
+        }
+    }
+    fclose(runs_csv);
+
+    //median over the repeats, one row per version and cell
+    FILE* merged_csv = sweep_open(path_merged);
+    if (merged_csv == NULL) {
+        printf("Could not open %s for writing.\n", path_merged);
+        SetThreadAffinityMask(GetCurrentThread(), old_affinity);
+        free(res);
+        return 0;
+    }
+    fputs(SWEEP_HEADER, merged_csv);
+
+    printf("--------------------------------------------------------------\n");
+    printf("MEDIAN OF %d REPEAT(S)\n", reps);
+    printf("--------------------------------------------------------------\n");
+
+    for (int ci = 0; ci < ncells; ci++) {
+
+        const SweepCell* first = &res[ci];
+        if (!first->active) {
+            continue;
+        }
+
+        int all_ok = 1;
+        for (int rep = 0; rep < reps; rep++) {
+            if (!res[(size_t)rep * ncells + ci].ok) all_ok = 0;
+        }
+        if (!all_ok) {
+            printf("N = %d, K = %d: did not finish in every repeat.\n", sizes[ci / nks], ks[ci % nks]);
+            bad++;
+            continue;
+        }
+
+        SweepCell m = *first;
+        for (int v = 0; v < 4; v++) {
+            for (int c = 0; c < C_COUNT; c++) {
+                double vals[SWEEP_MAX_REPS];
+                for (int rep = 0; rep < reps; rep++) {
+                    vals[rep] = res[(size_t)rep * ncells + ci].col[v][c];
+                }
+
+                if (c == C_MISMATCH || c == C_CDIFF) {
+                    //never hide a bad repeat: take the worst one
+                    double worst = vals[0];
+                    for (int rep = 1; rep < reps; rep++) {
+                        if (vals[rep] > worst) worst = vals[rep];
+                    }
+                    m.col[v][c] = worst;
+                }
+                else {
+                    m.col[v][c] = sweep_median(vals, reps);
+                }
+            }
+            sweep_write_row(merged_csv, &m, v, "median", names[v]);
+        }
+        fflush(merged_csv);
+        sweep_print_line("[median]", &m);
+
+        if (!sweep_labels_match(&m)) bad++;
+    }
+    fclose(merged_csv);
+
+    SetThreadAffinityMask(GetCurrentThread(), old_affinity);
+    free(res);
+
+    printf("--------------------------------------------------------------\n");
+    printf("Sweep done: %d cell(s) with a problem.\n", bad);
+    printf("Files: %s and %s\n", path_merged, path_runs);
+    printf("--------------------------------------------------------------\n\n");
+
+    return bad == 0;
+}
+
+//EMPTY-CLUSTER EXPERIMENT: Policy A vs Policy B
+//Measures empty-cluster event counts, extra runtime cost of Policy B, and inertia
+int empty_cluster_experiment(void) {
+    const int N = 65536;
+    const int K = 16;
+    const int RUNS = 30;
+    const int FIXED_ITERS = 20;
+
+    const char* names[4] = { "C", "XMM", "YMM", "AUTOVEC" };
+    AssignFn fns[4] = { assign_c, assign_xmm, assign_ymm, assign_autovec };
+
+    KMeansData d = { 0 };
+    d.N = N;
+    d.K = K;
+    d.MAX_ITER = 100;
+    d.TOL = 0.001f;
+    d.SEED = 67;
+
+    int ok = 0;
+    int* labels = NULL;
+    float* min_d2 = NULL;
+    float* cx = NULL;
+    float* cy = NULL;
+    ClusterSums sums = { 0 };
+    int sums_ready = 0;
+
+    if (!allocate_arrays(&d)) return 0;
+
+    labels = (int*)_aligned_malloc((size_t)N * sizeof(int), 32);
+    min_d2 = (float*)_aligned_malloc((size_t)N * sizeof(float), 32);
+    cx = (float*)malloc(K * sizeof(float));
+    cy = (float*)malloc(K * sizeof(float));
+
+    if (!labels || !min_d2 || !cx || !cy || !cluster_sums_init(K, &sums)) {
+        goto done;
+    }
+    sums_ready = 1;
+
+    //Generate K Gaussian blobs, then collapse the first K points (initial centroids)
+    //to Point 0 so iteration 1 assigns all N points to Cluster 0 (forcing K-1 empty clusters)
+    rng_seed(d.SEED);
+    generate_data(&d);
+    for (int j = 1; j < K; j++) {
+        d.X[j] = d.X[0];
+        d.Y[j] = d.Y[0];
+    }
+
+    printf("--------------------------------------------------------------\n");
+    printf("9. Empty-Cluster Experiment: Policy A vs Policy B (N = %d, K = %d)\n", N, K);
+    printf("--------------------------------------------------------------\n");
+
+    //Part 1: Convergence behavior & Inertia effect (TOL = 0.001, MAX_ITER = 100)
+    printf("\n[A] Convergence & Inertia Effect (TOL = %.3f, MAX_ITER = %d)\n", d.TOL, d.MAX_ITER);
+    printf("%-8s %-8s %10s %10s %14s %16s\n",
+        "Version", "Policy", "Iters", "Converged", "Empty Events", "Final Inertia");
+
+    for (int p = 0; p <= 1; p++) {
+        int policy = (p == 0) ? EMPTY_POLICY_A : EMPTY_POLICY_B;
+        const char* plabel = (p == 0) ? "Policy A" : "Policy B";
+
+        for (int v = 0; v < 4; v++) {
+            KMeansResult res = { 0 };
+            initialize_centroids(&d, cx, cy);
+
+            if (!kmeans(&d, fns[v], cx, cy, labels, min_d2, &sums, &res, policy) ||
+                !compute_inertia(&d, fns[v], cx, cy, labels, min_d2, &res.inertia)) {
+                goto done;
+            }
+
+            printf("%-8s %-8s %10d %10d %14d %16.2f\n",
+                names[v], plabel, res.iterations, res.converged, res.empty_events, res.inertia);
+        }
+    }
+
+    //Part 2: Runtime Cost of Policy B Relocation (FIXED_ITERS = 20, TOL = 0, 30 runs)
+    //Identical iteration count so the time difference isolates Policy B's farthest-point scans
+    d.FIXED_ITERS = FIXED_ITERS;
+    d.TOL = 0.0f;
+
+    printf("\n[B] Runtime Cost of Policy B (FIXED_ITERS = %d, %d runs)\n", FIXED_ITERS, RUNS);
+    printf("%-8s %12s %12s %12s %11s\n",
+        "Version", "Policy A ms", "Policy B ms", "Extra ms", "Overhead %");
+
+    for (int v = 0; v < 4; v++) {
+        TimingStats statA, statB;
+
+        d.EMPTY_POLICY = EMPTY_POLICY_A;
+        if (!benchmark_kmeans(&d, fns[v], cx, cy, labels, min_d2, &sums, RUNS, &statA)) {
+            goto done;
+        }
+
+        d.EMPTY_POLICY = EMPTY_POLICY_B;
+        if (!benchmark_kmeans(&d, fns[v], cx, cy, labels, min_d2, &sums, RUNS, &statB)) {
+            goto done;
+        }
+
+        double extra_ms = statB.median - statA.median;
+        double overhead_pct = (statA.median > 0.0) ? (100.0 * extra_ms / statA.median) : 0.0;
+
+        printf("%-8s %12.3f %12.3f %+12.3f %+10.2f%%\n",
+            names[v], statA.median, statB.median, extra_ms, overhead_pct);
+    }
+
+    printf("--------------------------------------------------------------\n\n");
+    ok = 1;
+
+done:
+    if (sums_ready) cluster_sums_free(&sums);
+    _aligned_free(labels);
+    _aligned_free(min_d2);
+    free(cx);
+    free(cy);
+    free_arrays(&d);
+    return ok;
 }
