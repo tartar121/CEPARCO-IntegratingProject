@@ -14,7 +14,7 @@
 # Milestone #3: Final Project Report (Week 13)
 **GitHub Repository:** [View Source Code](https://github.com/tartar121/CEPARCO-IntegratingProject)
 
-**Final Demo Video:** [Watch Final Presentation Video](http://)
+**Final Demo Video:** [Watch Final Presentation Video](https://drive.google.com/file/d/14V9AvoTsooTbESM8W65f6amCKICqMVuZ/view?usp=sharing)
 
 ## 0. Abstract
 
@@ -100,19 +100,37 @@ Finally, Policy B empty-cluster relocation reduced empty-cluster events from 120
 
 Hardware Specifications
 
-![Test Machine](screenshots/testmachine_clean.png)
+![Test Machine](screenshots/testmachine.png)
 
-Unit & Boundary Tests
+Unit & Boundary Tests (from `consolerun_emptycluster.txt`)
 
-![Tests & Boundaries](screenshots/final_output1.png)
+![Tests & Boundaries](screenshots/boundarysize1.png)
+![Tests & Boundaries2](screenshots/boundarysize2.png)
+![Tests & Boundaries3](screenshots/boundarysize3.png)
 
-Timing & Bandwidth
+Timing & Bandwidth (from `consolerun_emptycluster.txt`)
 
-![Timing & Bandwidth](screenshots/final_output2.png)
+![Timing & Bandwidth](screenshots/timing_memory.png)
 
-Empty-Cluster Experiment
+Empty-Cluster Experiment (from `consolerun_emptycluster.txt`)
 
-![Empty Cluster](screenshots/final_output3.png)
+![Empty Cluster](screenshots/emptycluster.png)
+
+Sweep (Release) Console Output
+
+![Sweep Release1](screenshots/sweep_release1.png)
+![Sweep Release2](screenshots/sweep_release2.png)
+![Sweep Release3](screenshots/sweep_release3.png)
+
+Sweep (Debug) Console Output
+
+![Sweep Release1](screenshots/sweep_debug1.png)
+![Sweep Release2](screenshots/sweep_debug2.png)
+
+Sweep (AutoVectorized) Console Output
+
+![Sweep Release1](screenshots/sweep_autovec1.png)
+![Sweep Release2](screenshots/sweep_autovec2.png)
 
 *Note: Console timings vary slightly between runs. All tables below quote the saved logs and median CSVs in `results/`.*
 
